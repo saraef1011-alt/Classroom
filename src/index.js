@@ -191,6 +191,10 @@ export class ClassroomRoom {
       const client = pair[0], server = pair[1];
       this.state.acceptWebSocket(server);
       server.serializeAttachment({ memberId, memberName, role });
+      const currentMember = room.members.find(m => m.id === memberId);
+      if (currentMember) { currentMember.online = true; currentMember.lastSeen = Date.now(); }
+      await this.save(room);
+      this.broadcast({ type: "presence", members: room.members });
       server.send(JSON.stringify({ type: "welcome", roomId: room.id, members: room.members }));
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -298,8 +302,12 @@ export class ClassroomRoom {
     const attachment = socket.deserializeAttachment() || {};
     const room = await this.getData();
     if (!room) return;
+    const stillConnected = this.state.getWebSockets().some(peer => {
+      const other = peer.deserializeAttachment() || {};
+      return other.memberId === attachment.memberId;
+    });
     const m = room.members.find(x => x.id === attachment.memberId);
-    if (m) { m.online = false; m.lastSeen = Date.now(); }
+    if (m && !stillConnected) { m.online = false; m.lastSeen = Date.now(); }
     await this.save(room);
     this.broadcast({ type: "presence", members: room.members });
   }
