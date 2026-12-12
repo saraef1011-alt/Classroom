@@ -232,20 +232,21 @@ export class ClassroomRoom {
       }
       room.exam.status = "running";
       await this.save(room);
+      await this.state.storage.setAlarm(room.exam.endsAt);
       this.broadcast({ type: "exam-start", startedAt: room.exam.startedAt, endsAt: room.exam.endsAt });
       return new Response(JSON.stringify({ ok: true, endsAt: room.exam.endsAt }), { headers: { "content-type": "application/json" } });
     }
 
     if (url.pathname === "/exam/submit" && request.method === "POST") {
       if (role !== "student") return new Response("forbidden", { status: 403 });
-      if (!room.exam || room.exam.status !== "running" || Date.now() > room.exam.endsAt) return new Response(JSON.stringify({ ok: false, error: "زمان آزمون به پایان رسیده یا آزمون فعال نیست." }), { status: 400 });
+      if (!room.exam || !room.exam.startedAt || !["running", "ended"].includes(room.exam.status)) return new Response(JSON.stringify({ ok: false, error: "آزمون فعال نیست." }), { status: 400 });
       const data = await request.json();
       const answers = Array.isArray(data.answers) ? data.answers : [];
       const score = room.exam.questions.reduce((sum, q, i) => sum + (Number(answers[i]) === q.correctIndex ? 1 : 0), 0);
       room.submissions[memberId] = { memberId, name: memberName, answers, score, total: room.exam.questions.length, submittedAt: Date.now() };
       if (Object.keys(room.submissions).length >= room.members.filter(m => m.role === "student").length) room.exam.status = "submitted";
       await this.save(room);
-      this.broadcast({ type: "exam-submitted", memberId, name: memberName });
+      this.broadcast({ type: "exam-submitted", memberId, name: memberName, score, total: room.exam.questions.length });
       return new Response(JSON.stringify({ ok: true, score, total: room.exam.questions.length }), { headers: { "content-type": "application/json" } });
     }
 
@@ -303,4 +304,11 @@ export class ClassroomRoom {
     this.broadcast({ type: "presence", members: room.members });
   }
   async webSocketError(socket) { await this.webSocketClose(socket); }
+  async alarm() {
+    const room = await this.getData();
+    if (!room?.exam || room.exam.status !== "running") return;
+    room.exam.status = "ended";
+    await this.save(room);
+    this.broadcast({ type: "exam-ended", endsAt: room.exam.endsAt });
+  }
 }
