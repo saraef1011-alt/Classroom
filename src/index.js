@@ -274,9 +274,11 @@ export class ClassroomRoom {
     }
     if (data.type === "signal") {
       for (const peer of this.state.getWebSockets()) {
-        if (peer !== socket) {
-          try { peer.send(JSON.stringify({ type: "signal", from: attachment.memberId, payload: data.payload })); } catch {}
-        }
+        if (peer === socket) continue;
+        const target = data.payload?.to;
+        const peerAttachment = peer.deserializeAttachment() || {};
+        if (target && peerAttachment.memberId !== target) continue;
+        try { peer.send(JSON.stringify({ type: "signal", from: attachment.memberId, payload: data.payload })); } catch {}
       }
       return;
     }
