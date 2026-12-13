@@ -115,7 +115,12 @@ export default {
         headers.set("x-room-role", auth.role);
         headers.set("x-member-id", auth.memberId);
         headers.set("x-member-name", auth.name || "");
-        return stub.fetch(new Request("https://room.internal/ws" + url.search, request), { headers });
+        const wsRequest = new Request("https://room.internal/ws" + url.search, {
+          method: request.method,
+          headers,
+          body: request.body,
+        });
+        return stub.fetch(wsRequest);
       }
       const headers = new Headers({ "content-type": "application/json", "x-room-role": auth.role, "x-member-id": auth.memberId, "x-member-name": auth.name || "" });
       const body = request.method === "GET" ? undefined : await request.text();
