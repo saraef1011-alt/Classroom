@@ -189,7 +189,7 @@ export class ClassroomRoom {
         if (role !== "teacher") delete copy.correctIndex;
         return copy;
       }) } : null;
-      return new Response(JSON.stringify({ ok: true, roomId: room.id, createdAt: room.createdAt, members: room.members, messages: room.messages.slice(-100), exam: safeExam, submissions: role === "teacher" ? room.submissions : undefined, status: room.status }), { headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ ok: true, roomId: room.id, createdAt: room.createdAt, members: room.members, messages: room.messages.slice(-100), exam: safeExam, submissions: role === "teacher" ? room.submissions : undefined, micPermissions: role === "teacher" ? (room.micPermissions || {}) : undefined, status: room.status }), { headers: { "content-type": "application/json" } });
     }
 
     if (url.pathname === "/ws") {
@@ -202,7 +202,7 @@ export class ClassroomRoom {
       if (currentMember) { currentMember.online = true; currentMember.lastSeen = Date.now(); }
       await this.save(room);
       this.broadcast({ type: "presence", members: room.members });
-      server.send(JSON.stringify({ type: "welcome", roomId: room.id, members: room.members }));
+      server.send(JSON.stringify({ type: "welcome", roomId: room.id, members: room.members, micAllowed: role === "student" && !!room.micPermissions?.[memberId] }));
       return new Response(null, { status: 101, webSocket: client });
     }
 
