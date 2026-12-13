@@ -23,10 +23,10 @@ async function issueToken(payload, env) {
   return body + "." + await sign(body, (env.AUTH_SECRET || TOKEN_SECRET));
 }
 async function readToken(token, env) {
-  if (!token || !env.AUTH_SECRET) return null;
+  if (!token) return null;
   const [body, signature] = token.split(".");
   if (!body || !signature) return null;
-  const expected = await sign(body, env.AUTH_SECRET);
+  const expected = await sign(body, env.AUTH_SECRET || TOKEN_SECRET);
   if (signature.length !== expected.length) return null;
   let diff = 0;
   for (let i = 0; i < signature.length; i++) diff |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
@@ -65,7 +65,6 @@ export default {
       }
 
       if (url.pathname === "/api/teacher/login" && request.method === "POST") {
-        if (!env.HOST_ACCESS_CODE || !env.AUTH_SECRET) return json({ ok: false, error: "تنظیم رمز معلم در Cloudflare انجام نشده است." }, 503);
         const body = await request.json();
         const supplied = String(body.code || "");
         const a = new TextEncoder().encode(supplied);
