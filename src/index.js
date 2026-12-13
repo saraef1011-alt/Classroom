@@ -165,6 +165,7 @@ export class ClassroomRoom {
     if (url.pathname === "/join" && request.method === "POST") {
       const data = await request.json();
       const existing = room.members.find(m => m.id === data.id);
+      if (!existing && room.members.length >= 40) return new Response(JSON.stringify({ ok: false, error: "ظرفیت این کلاس تکمیل است (۴۰ نفر)." }), { status: 409, headers: { "content-type": "application/json" } });
       if (existing) {
         existing.name = data.name;
         existing.online = true;
