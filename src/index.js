@@ -155,7 +155,7 @@ export class ClassroomRoom {
       const current = await this.getData();
       if (current) return new Response("exists", { status: 409 });
       const { id } = await request.json();
-      await this.save({ id, createdAt: Date.now(), members: [], messages: [], exam: null, submissions: {}, status: "live" });
+      await this.save({ id, createdAt: Date.now(), members: [], messages: [], micInvites: {}, micPermissions: {}, exam: null, submissions: {}, status: "live" });
       return new Response("ok");
     }
 
@@ -277,6 +277,54 @@ export class ClassroomRoom {
       const m = room.members.find(x => x.id === attachment.memberId);
       if (m) { m.online = true; m.lastSeen = Date.now(); await this.save(room); }
       socket.send(JSON.stringify({ type: "heartbeat-ack", at: Date.now() }));
+      return;
+    }
+    if (data.type === "mic-invite") {
+      if (attachment.role !== "teacher") return;
+      const targetId = String(data.to || "");
+      const target = room.members.find(m => m.id === targetId && m.role === "student" && m.online);
+      if (!target) { socket.send(JSON.stringify({ type: "mic-invite-error", error: "دانش‌آموز در کلاس آنلاین نیست." })); return; }
+      room.micInvites ||= {};
+      room.micPermissions ||= {};
+      room.micInvites[targetId] = { teacherId: attachment.memberId, at: Date.now(), status: "pending" };
+      delete room.micPermissions[targetId];
+      await this.save(room);
+      for (const peer of this.state.getWebSockets()) {
+        const a = peer.deserializeAttachment() || {};
+        if (a.memberId === targetId) { try { peer.send(JSON.stringify({ type: "mic-invite", teacherName: attachment.memberName || "معلم" })); } catch {} }
+      }
+      socket.send(JSON.stringify({ type: "mic-invite-sent", to: targetId }));
+      return;
+    }
+    if (data.type === "mic-response") {
+      if (attachment.role !== "student") return;
+      room.micInvites ||= {};
+      room.micPermissions ||= {};
+      const invite = room.micInvites[attachment.memberId];
+      if (!invite || invite.status !== "pending") return;
+      const accepted = data.accepted === true;
+      invite.status = accepted ? "accepted" : "rejected";
+      if (accepted) room.micPermissions[attachment.memberId] = true;
+      else delete room.micPermissions[attachment.memberId];
+      await this.save(room);
+      for (const peer of this.state.getWebSockets()) {
+        const a = peer.deserializeAttachment() || {};
+        if (a.role === "teacher") { try { peer.send(JSON.stringify({ type: "mic-response", memberId: attachment.memberId, name: attachment.memberName, accepted })); } catch {} }
+      }
+      socket.send(JSON.stringify({ type: "mic-permission", allowed: accepted }));
+      return;
+    }
+    if (data.type === "mic-revoke") {
+      if (attachment.role !== "teacher") return;
+      const targetId = String(data.to || "");
+      room.micPermissions ||= {};
+      delete room.micPermissions[targetId];
+      if (room.micInvites?.[targetId]) room.micInvites[targetId].status = "revoked";
+      await this.save(room);
+      for (const peer of this.state.getWebSockets()) {
+        const a = peer.deserializeAttachment() || {};
+        if (a.memberId === targetId) { try { peer.send(JSON.stringify({ type: "mic-revoked" })); } catch {} }
+      }
       return;
     }
     if (data.type === "signal") {
