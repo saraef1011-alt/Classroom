@@ -1,4 +1,6 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const TEACHER_CODE = "4826";
+const TOKEN_SECRET = "classroom-demo-token-secret-change-before-production";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -18,7 +20,7 @@ async function sign(value, secret) {
 }
 async function issueToken(payload, env) {
   const body = b64url(new TextEncoder().encode(JSON.stringify({ ...payload, exp: Date.now() + 12 * 60 * 60 * 1000 })));
-  return body + "." + await sign(body, env.AUTH_SECRET);
+  return body + "." + await sign(body, (env.AUTH_SECRET || TOKEN_SECRET));
 }
 async function readToken(token, env) {
   if (!token || !env.AUTH_SECRET) return null;
@@ -67,7 +69,7 @@ export default {
         const body = await request.json();
         const supplied = String(body.code || "");
         const a = new TextEncoder().encode(supplied);
-        const b = new TextEncoder().encode(env.HOST_ACCESS_CODE);
+        const b = new TextEncoder().encode(env.HOST_ACCESS_CODE || TEACHER_CODE);
         let diff = a.length ^ b.length;
         for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] || 0) ^ (b[i] || 0);
         if (diff) return json({ ok: false, error: "رمز معلم نادرست است." }, 401);
