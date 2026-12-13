@@ -291,12 +291,16 @@ export class ClassroomRoom {
     }
     if (data.type === "chat") {
       const text = String(data.text || "").trim().slice(0, 1000);
-      if (!text) return;
+      if (!text) {
+        socket.send(JSON.stringify({ type: "chat-error", error: "پیام خالی است." }));
+        return;
+      }
       const item = { id: crypto.randomUUID(), memberId: attachment.memberId, name: attachment.memberName, text, at: Date.now() };
       room.messages.push(item);
       room.messages = room.messages.slice(-200);
       await this.save(room);
       this.broadcast({ type: "chat", message: item });
+      socket.send(JSON.stringify({ type: "chat-ack", clientMessageId: String(data.clientMessageId || ""), messageId: item.id }));
     }
   }
 
