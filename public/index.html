@@ -110,7 +110,7 @@ if(location.search.includes("room=")){const id=new URLSearchParams(location.sear
       el.removeAttribute("aria-busy");
       if (isButton) {
         el.disabled = oldDisabled;
-        el.innerHTML = labels.get(el) ?? oldText;
+        if (el.querySelector(".busy-spinner")) el.innerHTML = labels.get(el) ?? oldText;
       } else {
         el.style.pointerEvents = "";
         el.style.opacity = "";
