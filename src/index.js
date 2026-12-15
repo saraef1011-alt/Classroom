@@ -1,7 +1,4 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
-const TEACHER_CODE = "4826";
-const TOKEN_SECRET = "classroom-demo-token-secret-change-before-production";
-
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
@@ -19,14 +16,15 @@ async function sign(value, secret) {
   return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))));
 }
 async function issueToken(payload, env) {
+  if (!env.AUTH_SECRET || String(env.AUTH_SECRET).length < 32) throw new Error("AUTH_SECRET must be configured as a 32-character Cloudflare secret.");
   const body = b64url(new TextEncoder().encode(JSON.stringify({ ...payload, exp: Date.now() + 12 * 60 * 60 * 1000 })));
-  return body + "." + await sign(body, (env.AUTH_SECRET || TOKEN_SECRET));
+  return body + "." + await sign(body, env.AUTH_SECRET);
 }
 async function readToken(token, env) {
-  if (!token) return null;
+  if (!token || !env.AUTH_SECRET || String(env.AUTH_SECRET).length < 32) return null;
   const [body, signature] = token.split(".");
   if (!body || !signature) return null;
-  const expected = await sign(body, env.AUTH_SECRET || TOKEN_SECRET);
+  const expected = await sign(body, env.AUTH_SECRET);
   if (signature.length !== expected.length) return null;
   let diff = 0;
   for (let i = 0; i < signature.length; i++) diff |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
@@ -65,10 +63,13 @@ export default {
       }
 
       if (url.pathname === "/api/teacher/login" && request.method === "POST") {
+        if (!env.HOST_ACCESS_CODE || !env.AUTH_SECRET || String(env.AUTH_SECRET).length < 32) {
+          return json({ ok: false, error: "پیکربندی امنیتی سرور کامل نیست؛ HOST_ACCESS_CODE و AUTH_SECRET را در Cloudflare تنظیم کنید." }, 503);
+        }
         const body = await request.json();
         const supplied = String(body.code || "");
         const a = new TextEncoder().encode(supplied);
-        const b = new TextEncoder().encode(env.HOST_ACCESS_CODE || TEACHER_CODE);
+        const b = new TextEncoder().encode(env.HOST_ACCESS_CODE);
         let diff = a.length ^ b.length;
         for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] || 0) ^ (b[i] || 0);
         if (diff) return json({ ok: false, error: "رمز معلم نادرست است." }, 401);
@@ -115,10 +116,10 @@ export default {
         headers.set("x-room-role", auth.role);
         headers.set("x-member-id", auth.memberId);
         headers.set("x-member-name", auth.name || "");
+        // WebSocket upgrades are GET requests and must not be constructed with a body.
         const wsRequest = new Request("https://room.internal/ws" + url.search, {
-          method: request.method,
+          method: "GET",
           headers,
-          body: request.body,
         });
         return stub.fetch(wsRequest);
       }
